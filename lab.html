@@ -1,50 +1,89 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>16×8 Synchronous Single-Port RAM in SystemVerilog</title><style>:root{--accent:#b9b3ff}
-:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;--bg:#0b171d;--panel:#14272f;--border:#36505a;--text:#eef7f7;--soft:#b0c5cc}
-*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 80% 0,#20414a,transparent 58%),var(--bg);min-height:100vh}
-header,main,footer{width:min(100% - 2rem,70rem);margin:auto}header{padding:1rem 0;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem}
-a{color:var(--accent);text-underline-offset:.2em}h1,h2,p{margin:0}h1{font-size:clamp(2.25rem,6.2vw,4.75rem);max-width:18ch;line-height:1.02;letter-spacing:-.06em;margin:.4rem 0 .85rem}h2{font-size:1rem}p,label{color:var(--soft)}
-.hero{padding:2.6rem 0 1.7rem}.kicker{font: .85rem Consolas,monospace;color:var(--accent)}.bench{display:grid;grid-template-columns:minmax(13rem,1fr) minmax(0,2.1fr);gap:1rem;align-items:start}.panel{background:var(--panel);border:1px solid var(--border);border-radius:.8rem;padding:clamp(.8rem,2.5vw,1.3rem);min-width:0}
-.stack{display:grid;gap:.75rem}.row{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}.readout{font:700 clamp(1.25rem,4vw,2.5rem) Consolas,monospace;color:var(--accent);overflow-wrap:anywhere}
-button,input,select{font:inherit}button,input[type=number],select{padding:.42rem .6rem;min-height:2.65rem;color:var(--text);background:#0e2028;border:1px solid var(--border);border-radius:.42rem}button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary,button[aria-pressed=true]{background:var(--accent);color:#17262a;border-color:var(--accent);font-weight:700}
-:focus-visible{outline:2px solid var(--accent);outline-offset:3px}input[type=range]{width:100%;accent-color:var(--accent)}input[type=number]{width:100%}.cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem}.cells button{padding:.25rem .15rem;font: .92rem Consolas,monospace;min-width:0}.cell{background:#0f222a;border:1px solid var(--border);padding:.36rem .4rem;border-radius:.4rem;color:var(--soft);font: .89rem Consolas,monospace;min-width:0;overflow-wrap:anywhere}.lit{border-color:var(--accent);color:var(--accent)}.digits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}.digits .cell{display:grid;gap:.3rem}.digits b{font-size:1.52rem;color:var(--text)}
-.note{border-left:2px solid var(--accent);padding-left:.62rem}.list{display:grid;gap:.32rem}.trace-row{display:grid;grid-template-columns:4.8rem minmax(5rem,1fr) 3rem;gap:.4rem;align-items:center}.trace-row b,.trace-row code{font: .9rem Consolas,monospace}.trace-row progress{width:100%;accent-color:var(--accent);grid-column:1/-1;height:.4rem}.history{font:.85rem Consolas,monospace}.wave{background:repeating-linear-gradient(0deg,transparent 0 19px,#35515b80 19px 20px),#0e2028;border:1px solid var(--border);border-radius:.45rem}.wave svg{display:block;width:100%;height:auto}.wave path{stroke:var(--accent);stroke-width:2;fill:none;vector-effect:non-scaling-stroke}footer{padding:1.3rem 0 2rem;color:var(--soft);font-size:.88rem}
-@media(max-width:670px){.bench{grid-template-columns:1fr}.hero{padding-top:1.7rem}}
-</style></head>
-<body><header><strong>Digital Logic Lab</strong><a href="https://github.com/Thinh-2149/systemverilog-single-port-ram">Project repository</a></header>
-<main><div class="hero"><p class="kicker">SystemVerilog / Memory</p><h1>16×8 Synchronous Single-Port RAM</h1><p>Select a memory address, queue a read or write, and observe what changes on the rising edge.</p></div>
-<div class="bench"><section class="panel stack" aria-label="Experiment controls"><h2>Controls</h2><label for="operation">Operation for next clock edge</label><select id="operation"><option value="read">Read selected address</option><option value="write">Write selected address</option></select><label for="byte">Write data (0–255)</label><input id="byte" type="number" min="0" max="255" required value="165"><div class="row"><button class="primary" id="edge">Apply clock edge</button><button id="clear">New session</button></div><div class="row"><button data-example="latency">Read latency</button><button data-example="hold">Write holds output</button><button data-example="isolation">Address isolation</button></div></section><section class="panel stack" aria-label="Experiment results"><h2>Memory array · 16 addresses</h2><div id="memory" class="cells" role="group" aria-label="Select an address"></div><h2>Registered output</h2><output id="result" class="readout" aria-live="polite"></output><p class="note" id="hint"></p><h2>Output after recent rising edges</h2><div class="wave" id="wave"></div><div class="history" id="history"></div><div class="row"><button id="simulation">Inspect verification trace</button></div></section></div></main>
-<footer id="provenance"></footer><script id="data" type="application/json">__LAB_DATA__</script><script>
-const evidence=JSON.parse(document.getElementById('data').textContent);
-const by=id=>document.getElementById(id);
-function cell(text,active){const el=document.createElement('span');el.className='cell'+(active?' lit':'');el.textContent=text;return el;}
-function wave(values,max){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 620 114');svg.setAttribute('role','img');svg.setAttribute('aria-label','Sample trace: '+values.map(x=>x===null?'unknown':x).join(', '));const layer=document.createElementNS(ns,'path');const step=596/Math.max(1,values.length);let d='', previous=null;values.forEach((n,i)=>{if(n===null){previous=null;return;}const x=12+i*step,y=102-90*n/max;d+=(previous===null?' M':' L')+x+' '+y+' H'+(x+step);previous=n;});layer.setAttribute('d',d);svg.append(layer);by('wave').replaceChildren(svg);}
-by('provenance').textContent=evidence.source==='rtl'?"Verification trace captured by Icarus Verilog. Free interaction uses the same clock and memory rules, checked against the trace at build time.": 'Reference-model preview. RTL simulation and synthesis results are pending.';
-(function(){
-   let memory,output,address=0,history=[],simTrace=false;
-   const hex=n=>n===null?'XX':n.toString(16).toUpperCase().padStart(2,'0');
-   const examples={latency:[[3,1,165],[3,0,0]],hold:[[0,1,42],[0,0,0],[1,1,99]],isolation:[[3,1,165],[4,1,86],[3,1,11],[4,0,0],[3,0,0]]};
-   function start(){memory=Array(16).fill(null);output=null;address=0;history=[];simTrace=false;}
-   function edge(addr,write,data){
-     if(write)memory[addr]=data;else output=memory[addr];
-     address=addr;history.push([addr,write,data,output]);
-   }
-   function render(){
-     by('memory').replaceChildren(...memory.map((value,i)=>{
-       const b=document.createElement('button');b.textContent=i.toString(16).toUpperCase()+': '+hex(value);
-       b.setAttribute('aria-label','Address '+i+', value '+hex(value));b.setAttribute('aria-pressed',String(i===address));
-       b.onclick=()=>{address=i;render();by('memory').children[i].focus();};return b;
-     }));
-     by('result').textContent='0x'+hex(output);
-     const last=history.at(-1);
-     by('hint').textContent='Address '+address+' selected. '+(last?(last[1]?'Last edge wrote 0x'+hex(last[2])+' and held the output.':'Last edge read 0x'+hex(last[3])+'.'):'Apply a clock edge to perform the selected operation.');
-     const samples=simTrace?evidence.values:history;
-     by('history').textContent=simTrace?(evidence.source==='rtl'?'RTL verification trace':'Reference verification sequence')+' · last '+Math.min(24,samples.length)+' of '+samples.length+' rising edges':samples.slice(-5).map(([a,w,d,q])=>(w?'W':'R')+a+' → '+hex(q)).join('  /  ');
-     wave(samples.slice(-24).map(x=>x[3]),255);
-   }
-   by('edge').onclick=()=>{const write=Number(by('operation').value==='write');if(write&&!by('byte').reportValidity())return;simTrace=false;edge(address,write,Number(by('byte').value));render();};
-   by('clear').onclick=()=>{start();render();};
-   for(const item of document.querySelectorAll('[data-example]'))item.onclick=()=>{start();for(const row of examples[item.dataset.example])edge(...row);render();};
-   by('simulation').onclick=()=>{simTrace=!simTrace;by('simulation').textContent=simTrace?'Return to session trace':'Inspect verification trace';render();};
-   start();render();
- })();
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16×8 Synchronous Single-Port RAM · SystemVerilog Lab</title><style>*{box-sizing:border-box}html{scrollbar-gutter:stable}body{margin:0;background:#ebedf0;color:#1c232d;font:16px/1.5 'Segoe UI',system-ui,sans-serif}button,input,select{font:inherit;color:inherit}button,select,input:not([type=range]){border:1px solid currentColor;border-radius:6px;background:transparent;padding:.54rem .8rem;max-width:100%}button,select{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){filter:brightness(1.18);box-shadow:0 0 0 2px currentColor inset}button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:2px}input[type=range]{width:min(100%,320px);accent-color:var(--accent,#285caf)}:focus-visible{outline:3px solid #e09618;outline-offset:3px}a{color:inherit}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4.5vw,4.6rem);line-height:1.02;letter-spacing:-.048em;text-wrap:balance}h2{font-size:1.18rem;line-height:1.25}small{font-size:.82rem}strong,output{font-weight:700}.review{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:13px max(18px,calc((100vw - 1350px)/2));background:#111925;color:#fff;position:sticky;top:0;z-index:5}.brand{display:flex;gap:10px;align-items:center;text-decoration:none;font-weight:700;white-space:nowrap}.brand b{padding:3px 7px;border:1px solid #91a5c3;color:#c9d8ef}.brand small{display:block;color:#bfcce0;font-weight:400}.jump{display:flex;align-items:center;gap:10px;font-size:.87rem}.jump select{background:#212d3e;max-width:min(280px,52vw)}.flag{color:#bfcce0;font-size:.8rem}.screen{min-height:calc(100vh - 66px);padding:clamp(22px,4.5vw,60px) max(clamp(16px,5vw,74px),calc((100vw - 1350px)/2));overflow:hidden}.screen>.subtitle,.heading p{margin-top:12px;max-width:58ch}.screen footer{margin-top:27px;padding-top:13px;border-top:1px solid currentColor;font-size:.81rem;opacity:.82;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.col{display:grid;gap:12px}.muted{opacity:.78}.mono,code,pre{font-family:Consolas,'Courier New',monospace}.table{width:100%;border-collapse:collapse;text-align:left}.table td,.table th{padding:.45rem .7rem;border-bottom:1px solid #8a8a8a50}.table th{font-size:.8rem}.active{outline:2px solid var(--accent);outline-offset:-2px}.pill{display:inline-flex;border:1px solid currentColor;border-radius:99px;padding:3px 9px;font-size:.81rem}.primary{background:var(--accent)!important;color:var(--btn,#fff)!important;border-color:transparent!important}.readout{font:700 clamp(1.35rem,3vw,2.55rem)/1.15 Consolas,monospace}.section-label{text-transform:uppercase;font-size:.78rem;letter-spacing:.12em;font-weight:750}.field{display:grid;gap:4px}.field input[type=number]{width:6.2rem}.data-empty{opacity:.64}.wave{display:block;width:100%;height:auto;overflow:visible}.wave .gridline{stroke:currentColor;opacity:.15}.wave .trace{fill:none;stroke:var(--accent);stroke-width:3;vector-effect:non-scaling-stroke}.wave .cursor{stroke:currentColor;stroke-width:1;stroke-dasharray:4 4}.wave text{fill:currentColor;font:14px Consolas,monospace}
+.ram{background:#102122;color:#e1f4ed;--accent:#9cf0c9;--btn:#0b2320}.ram .memory{display:grid;grid-template-columns:1.4fr .8fr;gap:20px;margin-top:22px}.ram .address-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:#274345;border:1px solid #4c817d;padding:4px}.ram .address-grid button{min-width:0;border:0;border-radius:0;background:#132c2e;text-align:left;padding:clamp(5px,1.2vw,14px);font-family:Consolas,monospace}.ram .address-grid small{display:block;color:#a7d2c7}.ram .address-grid b{font-size:clamp(1rem,3vw,2rem);display:block}.ram .port{border-left:3px solid #63b9a0;padding-left:16px;align-content:start}.ram .timeline{margin-top:19px;background:#142e30;padding:14px}
+@media(max-width:1050px){.gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.review{position:static}.flag{display:none}.counter .instrument,.bcd .worksheet,.mult .worksheet,.det .flow,.ram .memory,.spi .analyzer,.cpu .debugbody{grid-template-columns:1fr}.pwm .scopebar{grid-template-columns:1fr 1fr}.fifo .conveyor{grid-template-columns:repeat(4,minmax(0,1fr))}.fifo .stations{gap:6px}.fifo .stations section{padding:10px}.uart .frame button small{font-size:.66rem}.uart .postal{gap:6px}.spi .chip{padding:5px}.spi .wires{font-size:.72rem}.screen .table td,.screen .table th{padding:.39rem .42rem}}
+
+.review>a:last-child{font-size:.85rem}.screen details{margin-top:1rem;border-block-start:1px solid currentColor;padding-top:.7rem}.screen summary{cursor:pointer}.screen details table{margin-top:.7rem}.mult .worksheet{display:flex;flex-direction:column;max-width:780px;margin-inline:auto;gap:16px}.mult .keypad{display:flex;flex-wrap:wrap;align-items:end;gap:14px}.mult .keypad p{width:100%}.mult .paper{border-top:7px solid #b54b24}.uart .frame button small{font-size:clamp(9px,1.4vw,13px)}.spi select{background:#292e30}
+</style></head><body><header class="review"><a class="brand" href="https://github.com/Thinh-2149"><b>SV</b><span>SystemVerilog Lab</span></a><a href="https://github.com/Thinh-2149/systemverilog-single-port-ram">SystemVerilog source ↗</a></header>
+<main id="app"><section class="screen ram"><h1>16×8 Synchronous Single-Port RAM</h1><p>Loading circuit data…</p></section></main>
+<script>
+'use strict';
+const id="ram";
+let rtl=__LAB_DATA__;
+const $ = id => document.getElementById(id);
+const bin=(v,n=4)=>Number(v).toString(2).padStart(n,'0');
+const hex=(v,n=2)=>Number(v).toString(16).toUpperCase().padStart(n,'0');
+const byte=v=>v==null?'XX':'0x'+hex(v);
+const cap=(v,min,max)=>Math.max(min,Math.min(max,Math.trunc(Number(v)||0)));
+const button=(act,label,cls='',attrs='')=>'<button data-act="'+act+'" class="'+cls+'" '+attrs+'>'+label+'</button>';
+const isOn=v=>v?'aria-pressed="true"':'aria-pressed="false"';
+const range=(id,v,max,label)=>'<label class="field">'+label+' <strong>'+v+'</strong><input data-field="'+id+'" type="range" min="0" max="'+max+'" value="'+v+'"></label>';
+const num=(id,v,max,label)=>'<label class="field">'+label+'<input data-field="'+id+'" type="number" min="0" max="'+max+'" value="'+v+'"></label>';
+const selector=(id,labels,n)=>'<select data-field="'+id+'" aria-label="'+id+'">'+labels.map((l,i)=>'<option value="'+i+'" '+(i===n?'selected':'')+'>'+l+'</option>').join('')+'</select>';
+const label=(s)=>'<span class="section-label">'+s+'</span>';
+const intro=(title,note)=>'<div class="heading"><h1>'+title+'</h1><p>'+note+'</p></div>';
+const info=(s)=>'<p class="muted" role="status">'+s+'</p>';
+const trs=(rows,active=-1)=>rows.map((r,i)=>'<tr class="'+(i===active?'cursorline':'')+'">'+r.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+const table=(heads,rows,active=-1)=>'<table class="table"><thead><tr>'+heads.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+trs(rows,active)+'</tbody></table>';
+
+const app=$("app"),logic={},views={};
+
+
+let state,renderVersion=0;
+function render(){renderVersion++;app.innerHTML='<section class="screen '+id+'">'+views[id](state)+'<footer><span>'+(rtl.source==='reference'?'Offline reference model':"Free interaction uses a browser model. Recorded samples are from Icarus Verilog.")+'</span><a href="https://github.com/Thinh-2149/systemverilog-single-port-ram/actions">Waveform and synthesis artifacts ↗</a></footer></section>';}
+function keepFocus(key,val,selection){
+ const el=Array.from(app.querySelectorAll('[data-'+key+']')).find(x=>x.dataset[key]===val);
+ if(el&&!el.disabled){el.focus({preventScroll:true});
+  if(selection&&el.setSelectionRange)try{el.setSelectionRange(...selection);}catch(e){}
+ }
+}
+app.addEventListener('click',e=>{
+ const target=e.target.closest('button[data-act]');
+ if(!target)return;
+ logic[id].act(state,target.dataset.act);
+ render();keepFocus('act',target.dataset.act);
+});
+function change(e){
+ const target=e.target;
+ if(!target.dataset.field)return;
+ if(e.type==='input'&&target.type!=='number')return;
+ if(id==='det'&&target.dataset.field==='stream'){state.input=target.value.replace(/[^01]/g,'').slice(0,32);return;}
+ logic[id].field(state,target.dataset.field,target.value);
+ if(target.type==='number'){
+  if(e.type==='change'){const version=renderVersion;setTimeout(()=>{if(version===renderVersion)render();},150);}
+  return;
+ }
+ render();
+ if(target.type==='radio')app.querySelector('[data-field=op]:checked')?.focus({preventScroll:true});
+ else keepFocus('field',target.dataset.field);
+}
+app.addEventListener('input',change);app.addEventListener('change',change);
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.type==='number'){e.preventDefault();const key=e.target.dataset.field;render();keepFocus('field',key);}});
+
+function start(){state=logic[id].init();render();}
+logic.ram={
+ init:()=>({addr:0,op:0,v:165,out:null,mem:Array(16).fill(null),log:[]}),
+ field(s,k,v){s[k]=k==='v'?cap(v,0,255):Number(v);},
+ act(s,a){if(a==='clear'){Object.assign(s,this.init());return;}if(a.startsWith('addr:')){s.addr=Number(a.split(':')[1]);return;}
+  const tick=()=>{if(s.op)s.mem[s.addr]=s.v;else s.out=s.mem[s.addr];s.log.push([s.op?'WRITE':'READ',s.addr,s.op?s.v:s.out,s.out]);};
+  const run=(op,addr,v=0)=>{Object.assign(s,{op,addr,v});tick();};
+  if(a==='edge'){tick();return;}
+  Object.assign(s,this.init());
+  if(a==='latency'){run(1,3,165);s.op=0;return;}
+  if(a==='hold'){run(1,0,42);run(0,0);run(1,1,99);return;}
+  run(1,3,165);run(1,8,11);run(0,3);run(0,8);
+ }
+};
+views.ram=s=>intro('Single-Port RAM','Select any hex address. The matrix or registered output changes on the next rising edge, depending on the operation.')+
+ '<div class="memory"><div><div class="row" style="justify-content:space-between;margin-bottom:9px"><h2>Address space</h2><span>16 addresses · 8 bits per cell</span></div><div class="address-grid">'+s.mem.map((v,i)=>button('addr:'+i,'<small>ADDR '+hex(i,1)+'</small><b>'+byte(v)+'</b>',s.addr===i?'active':'',isOn(s.addr===i))).join('')+'</div></div>'+
+ '<section class="col port"><h2>Port at 0x'+hex(s.addr,1)+'</h2><div class="row">'+[0,1].map(x=>'<label><input type="radio" name="ram-mode" data-field="op" value="'+x+'" '+(x===s.op?'checked':'')+'> '+(x?'Write':'Read')+'</label>').join('')+'</div>'+
+ (s.op?num('v',s.v,255,'Write byte'):'')+'<div class="row">'+button('edge','Apply clock ↑','primary')+button('clear','New session')+'</div><div>'+label('Registered output')+'<div class="readout">'+byte(s.out)+'</div></div></section></div>'+
+ '<div class="timeline col"><div class="row"><h2>Clock log</h2>'+button('latency','Read latency')+button('hold','Write holds output')+button('isolation','Address isolation')+'</div>'+
+ (s.log.length?table(['Edge','Operation','Address','Byte','Output'],s.log.slice(-5).map(([op,a,v,out],i)=>[s.log.length-Math.min(5,s.log.length)+i+1,op,hex(a,1),byte(v),byte(out)])):info('No edges recorded. XX indicates an unwritten byte.'))+'</div>';
+
+const freeLayout=views[id];
+views[id]=s=>freeLayout(s)+'<details><summary>Inspect recorded RTL trace</summary>'+table(['Cycle','Address','Operation','Write bus','Output'],rtl.values.slice(12,20).map(([a,w,d,out],j)=>[j+13,'0x'+hex(a,1),w?'Write':'Read',byte(d),byte(out)]))+'</details>';
+
+start();
 </script></body></html>
