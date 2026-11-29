@@ -1,6 +1,6 @@
-# 16×8 Synchronous Single-Port RAM in SystemVerilog
+# 16×8 Synchronous Single-Port RAM
 
-[Open the interactive lab on GitHub Pages](https://thinh-2149.github.io/systemverilog-single-port-ram/)
+[Open the interactive lab on GitHub Pages](https://thinh-2149.github.io/single-port-ram-16x8/)
 
 Select a memory address, queue a read or write, and observe what changes on the rising edge.
 
